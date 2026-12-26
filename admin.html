@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#000000">
+<title>.</title>
+<style>
+:root{--gold:#d4af37;--gold-hi:#f1d57e;--card:#0e0e0e;--line:#4a3d14;--err:#ff7a7a;--ok:#25d366}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;color:#fff;font-family:Tahoma,"Segoe UI",system-ui,-apple-system,Arial,sans-serif;line-height:1.6;padding:0 0 calc(90px + env(safe-area-inset-bottom))}
+.box{max-width:560px;margin:0 auto;padding:16px}
+h2{color:var(--gold);font-size:18px;margin:22px 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;margin-bottom:12px;font-weight:700;font-size:15px}
+.in,select,textarea{display:block;width:100%;margin-top:5px;background:#161616;border:1.5px solid var(--line);color:#fff;border-radius:10px;padding:11px 12px;font:inherit;font-size:16px}
+textarea{min-height:110px;resize:vertical}
+.in:focus,select:focus,textarea:focus{outline:none;border-color:var(--gold)}
+button{font:inherit;cursor:pointer}
+.btn{background:var(--gold);color:#000;border:0;border-radius:10px;padding:11px 16px;font-weight:800}
+.btn.ghost{background:transparent;color:var(--gold);border:1.5px solid var(--gold)}
+.btn.del{background:transparent;color:var(--err);border:1.5px solid var(--err);padding:7px 12px}
+.btn:disabled{opacity:.5}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:12px 16px;position:sticky;top:0;background:#000;z-index:5;border-bottom:1px solid var(--line)}
+.tabs button{flex:0 0 auto;background:#161616;color:#fff;border:1.5px solid var(--line);border-radius:999px;padding:8px 16px}
+.tabs button[aria-selected=true]{background:var(--gold);color:#000;border-color:var(--gold);font-weight:800}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:#161616;border:1px solid var(--line);border-radius:12px;padding:12px 6px;text-align:center}
+.stat b{display:block;color:var(--gold-hi);font-size:28px;line-height:1.2}
+.stat span{font-size:13px;color:#cfcfcf}
+table{width:100%;border-collapse:collapse;font-size:14px;text-align:center}
+th{color:var(--gold)}td,th{padding:7px 4px;border-bottom:1px solid #222}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.row .in{margin:0}
+input[type=color]{width:52px;height:44px;flex:0 0 auto;padding:2px;background:#161616;border:1.5px solid var(--line);border-radius:10px}
+.prev{display:block;max-width:160px;max-height:160px;border-radius:10px;margin-top:8px;border:1px solid var(--line)}
+.msg{color:var(--err);margin:8px 0;min-height:22px}
+.msg.good{color:var(--ok)}
+.save{position:fixed;left:0;right:0;bottom:0;background:#000;border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom));z-index:6}
+.save .btn{width:100%;font-size:18px;padding:14px}
+.login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.login .card{width:100%;max-width:360px}
+small.h{color:#aaa;font-weight:400}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<script>
+/* ===== الإعدادات: بدّلهم غير هنا ===== */
+const CONFIG={
+  SUPABASE_URL:"https://cxjzxtiyqrhvxclzmbzt.supabase.co",        // بحال https://xxxx.supabase.co
+  SUPABASE_ANON_KEY:"sb_publishable_rZk3jMU0oUfbmA5Oq-_Ufw_jfsQjVy6",   // المفتاح العمومي (anon / publishable)
+  ADMIN_EMAIL:"izilino2020@gmail.com"          // نفس الإيميل اللي صايبتي في Supabase (ماشي سر)
+};
+/* ===================================== */
+
+const root=document.getElementById("root");
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const EMPTY={name:"",image_url:"",video_url:"",price:"",old_price:"",offer:"",benefits:[],colors:[],reviews:[]};
+let sb,D=Object.assign({},EMPTY),dirty=false,tab="stats";
+
+if(!CONFIG.SUPABASE_URL||!CONFIG.SUPABASE_ANON_KEY||!CONFIG.ADMIN_EMAIL){
+  root.innerHTML='<div class="login"><div class="card">خاص تعمر SUPABASE_URL و SUPABASE_ANON_KEY و ADMIN_EMAIL فأول السكريبت.</div></div>';
+}else if(!window.supabase){
+  root.innerHTML='<div class="login"><div class="card">الإنترنت ضعيف، عاود حل الصفحة.</div></div>';
+}else{
+  /* sessionStorage: كل ما تسد التبويب كيطلب كلمة السر من جديد */
+  sb=supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_ANON_KEY,{auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+  init();
+}
+
+async function init(){
+  const {data}=await sb.auth.getSession();
+  const s=data&&data.session;
+  if(s&&(s.user.email||"").toLowerCase()===CONFIG.ADMIN_EMAIL.toLowerCase())await dash();else login();
+}
+
+function login(){
+  root.innerHTML='<div class="login"><form class="card" id="lf"><label>كلمة السر<input class="in" id="pw" type="password" autocomplete="current-password" autofocus></label><button class="btn" style="width:100%" id="lb">دخول</button><div class="msg" id="lm"></div></form></div>';
+  document.getElementById("lf").onsubmit=async e=>{
+    e.preventDefault();
+    const b=document.getElementById("lb"),m=document.getElementById("lm");
+    b.disabled=true;m.textContent="";
+    const {error}=await sb.auth.signInWithPassword({email:CONFIG.ADMIN_EMAIL,password:document.getElementById("pw").value});
+    b.disabled=false;
+    if(error){m.textContent="كلمة السر غالطة";return}
+    await dash();
+  };
+}
+
+async function dash(){
+  const {data,error}=await sb.from("landing").select("data").eq("id",1).maybeSingle();
+  D=Object.assign({},EMPTY,data&&data.data||{});
+  ["benefits","colors","reviews"].forEach(k=>{if(!Array.isArray(D[k]))D[k]=[]});
+  dirty=false;tab="stats";
+  root.innerHTML='<div class="tabs" role="tablist">'+
+   [["stats","الإحصائيات"],["prod","المنتج"],["revs","الآراء"],["pw","كلمة السر"]].map(t=>'<button role="tab" data-t="'+t[0]+'">'+t[1]+'</button>').join("")+
+   '<button id="out" style="border-color:var(--err);color:var(--err)">خروج</button></div><div class="box" id="view"></div>'+
+   '<div class="save" id="sv" hidden><div class="msg" id="sm" style="margin:0 0 6px"></div><button class="btn" id="sb">حفظ التبديلات</button></div>';
+  root.querySelector(".tabs").onclick=e=>{const b=e.target.closest("[data-t]");if(b){tab=b.dataset.t;show()}};
+  document.getElementById("out").onclick=async()=>{if(dirty&&!confirm("عندك تبديلات ما تحفظاتش. تخرج؟"))return;dirty=false;await sb.auth.signOut();login()};
+  document.getElementById("sb").onclick=save;
+  show();
+  if(error)msg("ما قدرناش نقراو الداتا: "+error.message,false);
+}
+
+function msg(t,good){const m=document.getElementById("sm");if(m){m.textContent=t;m.className="msg"+(good?" good":"")}}
+function setDirty(){dirty=true;document.getElementById("sm").textContent=""}
+window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
+
+function show(){
+  document.querySelectorAll(".tabs [data-t]").forEach(b=>b.setAttribute("aria-selected",b.dataset.t===tab));
+  document.getElementById("sv").hidden=!(tab==="prod"||tab==="revs");
+  ({stats:vStats,prod:vProd,revs:vRevs,pw:vPw})[tab]();
+}
+const V=()=>document.getElementById("view");
+
+/* ---------- الإحصائيات ---------- */
+async function vStats(){
+  V().innerHTML='<h2>الإحصائيات</h2><div class="card">كنحسبو…</div>';
+  const {data,error}=await sb.rpc("get_stats");
+  if(error){V().innerHTML='<div class="card msg">'+esc(error.message)+'</div>';return}
+  const today=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Casablanca"});
+  const days=data.days||[];
+  const t=days.find(d=>d.day===today)||{visits:0,whatsapp:0,forms:0};
+  const T=data.total||{};
+  const box=(x)=>'<div class="grid"><div class="stat"><b>'+(x.visits||0)+'</b><span>زوار</span></div><div class="stat"><b>'+(x.whatsapp||0)+'</b><span>ضغطات واتساب</span></div><div class="stat"><b>'+(x.forms||0)+'</b><span>فورمات عامرة</span></div></div>';
+  V().innerHTML='<h2>اليوم</h2>'+box(t)+'<h2>المجموع</h2>'+box(T)+
+   '<h2>آخر الأيام</h2><div class="card"><table><tr><th>النهار</th><th>زوار</th><th>واتساب</th><th>فورم</th></tr>'+
+   (days.length?days.slice(0,14).map(d=>'<tr><td dir="ltr">'+esc(d.day)+'</td><td>'+d.visits+'</td><td>'+d.whatsapp+'</td><td>'+d.forms+'</td></tr>').join(""):'<tr><td colspan="4">باقي ما كاين حتى زيارة</td></tr>')+
+   '</table></div><button class="btn ghost" id="rf">تحديث</button>';
+  document.getElementById("rf").onclick=vStats;
+}
+
+/* ---------- المنتج ---------- */
+function mediaField(k,label,accept){
+  return '<label>'+label+' <small class="h">(لصق رابط ولا رفع ملف)</small><input class="in" dir="ltr" data-k="'+k+'" value="'+esc(D[k])+'" placeholder="https://..."></label>'+
+   '<div class="row"><label class="btn ghost" style="margin:0;font-size:14px">رفع من الهاتف<input type="file" accept="'+accept+'" data-up="'+k+'" hidden></label><span class="msg" data-um="'+k+'" style="margin:0"></span></div>'+
+   (D[k]?(k==="image_url"?'<img class="prev" src="'+esc(D[k])+'" alt="">':'<video class="prev" src="'+esc(D[k])+'" controls preload="metadata"></video>'):'');
+}
+function vProd(){
+  V().innerHTML='<h2>المنتج</h2><div class="card">'+
+   '<label>اسم المنتج<input class="in" data-k="name" value="'+esc(D.name)+'"></label>'+
+   '<label>الثمن (درهم)<input class="in" data-k="price" inputmode="decimal" value="'+esc(D.price)+'"></label>'+
+   '<label>الثمن القديم (اختياري)<input class="in" data-k="old_price" inputmode="decimal" value="'+esc(D.old_price)+'"></label>'+
+   '<label>العرض (اختياري)<input class="in" data-k="offer" value="'+esc(D.offer)+'"></label></div>'+
+   '<h2>التصويرة والفيديو</h2><div class="card">'+mediaField("image_url","التصويرة","image/*")+mediaField("video_url","الفيديو (اختياري)","video/*")+'</div>'+
+   '<h2>الفوائد</h2><div class="card"><label>فايدة فكل سطر<textarea data-ben>'+esc(D.benefits.join("\n"))+'</textarea></label></div>'+
+   '<h2>الألوان</h2><div class="card" id="cl">'+
+   D.colors.map((c,i)=>'<div class="row"><input class="in" data-l="colors" data-i="'+i+'" data-f="name" value="'+esc(c.name)+'" placeholder="اسم اللون"><input type="color" data-l="colors" data-i="'+i+'" data-f="hex" value="'+(/^#[0-9a-f]{6}$/i.test(c.hex||"")?c.hex:"#d4af37")+'"><button class="btn del" data-rm="colors" data-i="'+i+'">حذف</button></div>').join("")+
+   '<button class="btn ghost" data-add="colors">+ زيد لون</button></div>';
+  wire();
+}
+
+/* ---------- الآراء ---------- */
+function vRevs(){
+  V().innerHTML='<h2>آراء الكليان</h2>'+D.reviews.map((r,i)=>'<div class="card"><label>الاسم<input class="in" data-l="reviews" data-i="'+i+'" data-f="name" value="'+esc(r.name)+'"></label>'+
+   '<label>المدينة<input class="in" data-l="reviews" data-i="'+i+'" data-f="city" value="'+esc(r.city)+'"></label>'+
+   '<label>الرأي<textarea data-l="reviews" data-i="'+i+'" data-f="text">'+esc(r.text)+'</textarea></label>'+
+   '<label>النجوم<select data-l="reviews" data-i="'+i+'" data-f="stars">'+[5,4,3,2,1].map(n=>'<option value="'+n+'"'+((+r.stars||5)===n?" selected":"")+'>'+"★".repeat(n)+'</option>').join("")+'</select></label>'+
+   '<button class="btn del" data-rm="reviews" data-i="'+i+'">حذف هاد الرأي</button></div>').join("")+
+   '<button class="btn ghost" data-add="reviews">+ زيد رأي</button>';
+  wire();
+}
+
+function wire(){
+  const v=V();
+  v.querySelectorAll("[data-k]").forEach(el=>el.addEventListener("input",()=>{D[el.dataset.k]=el.value;setDirty()}));
+  v.querySelectorAll("[data-ben]").forEach(el=>el.addEventListener("input",()=>{D.benefits=el.value.split("\n").map(s=>s.trim()).filter(Boolean);setDirty()}));
+  v.querySelectorAll("[data-l]").forEach(el=>el.addEventListener("input",()=>{D[el.dataset.l][+el.dataset.i][el.dataset.f]=el.dataset.f==="stars"?+el.value:el.value;setDirty()}));
+  v.querySelectorAll("[data-rm]").forEach(el=>el.onclick=()=>{if(!confirm("تأكيد الحذف؟"))return;D[el.dataset.rm].splice(+el.dataset.i,1);setDirty();show()});
+  v.querySelectorAll("[data-add]").forEach(el=>el.onclick=()=>{D[el.dataset.add].push(el.dataset.add==="colors"?{name:"",hex:"#d4af37"}:{name:"",city:"",text:"",stars:5});setDirty();show()});
+  v.querySelectorAll("[data-up]").forEach(el=>el.onchange=()=>upload(el));
+}
+
+/* ---------- رفع الملفات ---------- */
+function shrink(file){
+  return new Promise(res=>{
+    if(!/^image\/(jpeg|png|webp)$/.test(file.type))return res(file);
+    const im=new Image(),u=URL.createObjectURL(file);
+    im.onload=()=>{
+      const k=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement("canvas");
+      c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+      c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+      c.toBlob(b=>{URL.revokeObjectURL(u);res(b||file)},"image/jpeg",.82);
+    };
+    im.onerror=()=>res(file);im.src=u;
+  });
+}
+async function upload(inp){
+  const k=inp.dataset.up,f=inp.files[0],m=document.querySelector('[data-um="'+k+'"]');
+  if(!f)return;
+  if(f.size>50*1024*1024){m.textContent="الملف كبير (الحد 50MB)";return}
+  m.className="msg";m.textContent="كنرفعو…";
+  const blob=await shrink(f);
+  const ext=(blob.type==="image/jpeg"?"jpg":(f.name.split(".").pop()||"bin")).toLowerCase().replace(/[^a-z0-9]/g,"");
+  const path=Date.now()+"-"+Math.random().toString(36).slice(2,8)+"."+ext;
+  const {error}=await sb.storage.from("media").upload(path,blob,{cacheControl:"31536000",contentType:blob.type||f.type});
+  if(error){m.textContent="فشل الرفع: "+error.message;return}
+  D[k]=sb.storage.from("media").getPublicUrl(path).data.publicUrl;
+  setDirty();vProd();
+}
+
+/* ---------- الحفظ ---------- */
+async function save(){
+  const b=document.getElementById("sb");b.disabled=true;msg("كنحفظو…",true);
+  const clean=Object.assign({},D,{
+    price:D.price===""?"":Number(String(D.price).replace(",","."))||0,
+    old_price:D.old_price===""?"":Number(String(D.old_price).replace(",","."))||0,
+    colors:D.colors.filter(c=>c.name&&c.name.trim()),
+    reviews:D.reviews.filter(r=>r.text&&r.text.trim())
+  });
+  const {error}=await sb.from("landing").upsert({id:1,data:clean,updated_at:new Date().toISOString()});
+  b.disabled=false;
+  if(error){msg("ما تحفظاتش: "+error.message,false);return}
+  D=clean;dirty=false;msg("تحفظات ✓ الصفحة تبدلات",true);
+}
+
+/* ---------- كلمة السر ---------- */
+function vPw(){
+  V().innerHTML='<h2>تبديل كلمة السر</h2><form class="card" id="pf"><label>كلمة السر الحالية<input class="in" id="p0" type="password" autocomplete="current-password"></label>'+
+   '<label>كلمة السر الجديدة (8 حروف على الأقل)<input class="in" id="p1" type="password" autocomplete="new-password"></label>'+
+   '<label>عاود الجديدة<input class="in" id="p2" type="password" autocomplete="new-password"></label>'+
+   '<button class="btn" id="pb">بدل</button><div class="msg" id="pm"></div></form>';
+  document.getElementById("pf").onsubmit=async e=>{
+    e.preventDefault();
+    const m=document.getElementById("pm"),b=document.getElementById("pb"),p0=document.getElementById("p0").value,p1=document.getElementById("p1").value,p2=document.getElementById("p2").value;
+    m.className="msg";
+    if(p1.length<8){m.textContent="كلمة السر خاصها 8 حروف على الأقل";return}
+    if(p1!==p2){m.textContent="الجوج ماشي بحال بحال";return}
+    b.disabled=true;
+    const r=await sb.auth.signInWithPassword({email:CONFIG.ADMIN_EMAIL,password:p0});
+    if(r.error){b.disabled=false;m.textContent="كلمة السر الحالية غالطة";return}
+    const u=await sb.auth.updateUser({password:p1});
+    b.disabled=false;
+    if(u.error){m.textContent=u.error.message;return}
+    m.className="msg good";m.textContent="تبدلات كلمة السر ✓";
+    document.getElementById("pf").reset();
+  };
+}
+</script>
+</body>
+</html>
